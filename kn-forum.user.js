@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         kn-forum
 // @namespace    https://forum.knuddels.de/
-// @version      3.11
+// @version      3.12
 // @description  Nutzt die hellen und dunklen Stile des Knuddels-Forums und ergaenzt sie: Umschalter oben rechts, Markierung ungelesener Themen und Beitraege, Rollen-Chips, Like ohne Zwischenseite, die gewohnten Antwort-Knoepfe und ein Einstellungsmenue.
 // @author       Kev
 // @match        https://forum.knuddels.de/*
@@ -684,9 +684,18 @@ td.breadcrumbs .kforumHere a {
    schneiden, aber eben auch den Knopf, sobald er etwas mehr Platz
    braucht. Stattdessen bekommt die Kopfzeile so viel Luft, dass nichts
    an den Rand stößt, und die Ecken werden einzeln gerundet. */
+/* Zugeklappt ist der Spoiler nur ein Hinweis mit Knopf - er steht oft
+   mitten in einer Aufzählung, teils ein Dutzend Mal im selben Beitrag.
+   Ein voller Kasten je Eintrag erschlägt die Liste. Deshalb bleibt er
+   zugeklappt schlank und bekommt den Rahmen erst, wenn etwas darin
+   steht, das er umschließen soll. */
 .kforumSpoiler {
-    margin: 14px 0;
+    margin: 4px 0;
     padding-left: 0 !important;
+}
+
+.kforumSpoiler.kforumSpoilerOpen {
+    margin: 12px 0;
     border: 1px solid rgba(128, 128, 128, 0.45);
     border-radius: 8px;
     background: rgba(128, 128, 128, 0.05);
@@ -713,17 +722,27 @@ td.breadcrumbs .kforumHere a {
    sonst klappt der Spoiler von allein auf */
 .kforumSpoilerBody { height: auto !important; }
 
+/* Zugeklappt: eine schlanke Zeile, die sich in den Fließtext einfügt */
 .kforumSpoilerHeader {
-    display: flex;
+    display: inline-flex;
     align-items: center;
     flex-wrap: wrap;
-    gap: 8px 12px;
+    gap: 4px 8px;
     box-sizing: border-box;
-    width: 100%;
-    padding: 11px 16px;
-    font-size: 14px;
-    font-weight: bold;
+    max-width: 100%;
+    padding: 0;
     line-height: 1.5;
+    background: none;
+    border: 0;
+}
+
+/* Aufgeklappt: Kopfzeile des Kastens */
+.kforumSpoilerOpen > .kforumSpoilerHeader {
+    display: flex;
+    width: 100%;
+    gap: 8px 12px;
+    padding: 9px 14px;
+    font-weight: bold;
     background: rgba(128, 128, 128, 0.14);
     border-bottom: 1px solid rgba(128, 128, 128, 0.35);
     border-radius: 7px 7px 0 0;
@@ -751,9 +770,9 @@ td.breadcrumbs .kforumHere a {
     height: auto !important;
     min-height: 0 !important;
     max-height: none !important;
-    padding: 7px 16px !important;
-    font-size: 13px !important;
-    line-height: 1.4 !important;
+    padding: 3px 11px !important;
+    font-size: 12px !important;
+    line-height: 1.5 !important;
     vertical-align: middle !important;
     flex: 0 0 auto;
 }
@@ -771,15 +790,18 @@ td.breadcrumbs .kforumHere a {
 
 /* Der Innenabstand gehört an die versteckte Lage, nicht an ihre Hülle -
    sonst steht beim zugeklappten Spoiler ein leerer Streifen */
-.kforumSpoilerBody { padding: 0 16px; border-radius: 0 0 7px 7px; }
-.kforumSpoilerBody > div { padding: 14px 0; }
+.kforumSpoilerBody { padding: 0; }
+.kforumSpoilerOpen > .kforumSpoilerBody { padding: 0 14px; border-radius: 0 0 7px 7px; }
+.kforumSpoilerOpen > .kforumSpoilerBody > div { padding: 12px 0; }
 
-.${ROOT_CLASS} .kforumSpoiler {
+/* Auch die dunklen Varianten gelten erst im aufgeklappten Zustand -
+   sonst bliebe zugeklappt ein graues Band über die volle Breite stehen */
+.${ROOT_CLASS} .kforumSpoiler.kforumSpoilerOpen {
     background: rgba(255, 255, 255, 0.04);
     border-color: rgba(255, 255, 255, 0.22);
 }
 
-.${ROOT_CLASS} .kforumSpoilerHeader {
+.${ROOT_CLASS} .kforumSpoilerOpen > .kforumSpoilerHeader {
     background: rgba(255, 255, 255, 0.07);
     border-bottom-color: rgba(255, 255, 255, 0.20);
 }
@@ -1464,6 +1486,37 @@ a.kforumBusy { opacity: 0.6; }
      *  einzige sichere Anker: Zitate und Code-Kästen tragen dieselbe
      *  Klasse "ubbcode-block" und dürfen nicht mitgefasst werden.
      * ----------------------------------------------------------------*/
+    // Ob ein Spoiler offen ist, steht nicht im Markup - das Forum setzt die
+    // Sichtbarkeit beim Klick direkt am Element. Statt auf die Reihenfolge
+    // der Klickbehandlung zu setzen, wird die Sichtbarkeit selbst beobachtet.
+    // Das bleibt auch dann richtig, wenn das Forum sein Umschalten ändert.
+    function markSpoilerState(box) {
+        var body = box.querySelector('.kforumSpoilerBody');
+        var inner = body ? body.firstElementChild : null;
+        var open = !!inner && getComputedStyle(inner).display !== 'none';
+
+        box.classList.toggle('kforumSpoilerOpen', open);
+    }
+
+    function watchSpoiler(box) {
+        if (!box || box.getAttribute('data-kforum-spoilerwatch'))
+            return;
+
+        box.setAttribute('data-kforum-spoilerwatch', '1');
+        markSpoilerState(box);
+
+        if (typeof MutationObserver !== 'function')
+            return;
+
+        new MutationObserver(function () {
+            markSpoilerState(box);
+        }).observe(box, {
+            attributes: true,
+            attributeFilter: ['style', 'class'],
+            subtree: true
+        });
+    }
+
     function enhanceSpoilers() {
         document.querySelectorAll('.post_inner [onclick*="toggle_spoiler"]').forEach(function (button) {
             var header = button.closest('[class*="ubbcode-header"]') || button.parentElement;
@@ -1502,8 +1555,10 @@ a.kforumBusy { opacity: 0.6; }
                     body = null;
             }
 
-            if (body)
+            if (body) {
                 body.classList.add('kforumSpoilerBody');
+                watchSpoiler(box || header.parentElement);
+            }
         });
 
         // Ältere Darstellung, bei der der Text in einem div.spoiler steht
