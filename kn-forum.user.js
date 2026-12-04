@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         kn-forum
 // @namespace    https://forum.knuddels.de/
-// @version      3.12
+// @version      3.13
 // @description  Nutzt die hellen und dunklen Stile des Knuddels-Forums und ergaenzt sie: Umschalter oben rechts, Markierung ungelesener Themen und Beitraege, Rollen-Chips, Like ohne Zwischenseite, die gewohnten Antwort-Knoepfe und ein Einstellungsmenue.
 // @author       Kev
 // @match        https://forum.knuddels.de/*
@@ -351,17 +351,25 @@
     vertical-align: middle;
 }
 
+/* Forumsadmin sanftes Rot, Moderator sanftes Grün, Knuddels-Team das
+   Lila der Marke. Die Werte sind nicht geraten: jeder Textton liegt
+   gegen seinen eigenen Chip-Grund über 5:1 und damit deutlich über der
+   Lesbarkeitsschwelle von 4,5:1 - in Hell wie in Dunkel. */
 .kforumTag-admin { color: #a6342b; background: rgba(166, 52, 43, 0.10); border-color: rgba(166, 52, 43, 0.30); }
-.kforumTag-team  { color: #104e8b; background: rgba(16, 78, 139, 0.10); border-color: rgba(16, 78, 139, 0.30); }
-.kforumTag-mod   { color: #1d7a3e; background: rgba(29, 122, 62, 0.10); border-color: rgba(29, 122, 62, 0.30); }
+.kforumTag-mod   { color: #27703c; background: rgba(39, 112, 60, 0.10); border-color: rgba(39, 112, 60, 0.30); }
+.kforumTag-team  { color: #6b46ab; background: rgba(107, 70, 171, 0.10); border-color: rgba(107, 70, 171, 0.30); }
 .kforumTag-other { color: #555555; background: rgba(0, 0, 0, 0.06); border-color: rgba(0, 0, 0, 0.18); }
 
-.${ROOT_CLASS} .kforumTag-admin { color: #ff9b90; background: rgba(255, 155, 144, 0.12); border-color: rgba(255, 155, 144, 0.32); }
-.${ROOT_CLASS} .kforumTag-team  { color: #8ab4f8; background: rgba(138, 180, 248, 0.12); border-color: rgba(138, 180, 248, 0.32); }
-.${ROOT_CLASS} .kforumTag-mod   { color: #74d99f; background: rgba(116, 217, 159, 0.12); border-color: rgba(116, 217, 159, 0.32); }
+.${ROOT_CLASS} .kforumTag-admin { color: #ef9d93; background: rgba(239, 157, 147, 0.12); border-color: rgba(239, 157, 147, 0.32); }
+.${ROOT_CLASS} .kforumTag-mod   { color: #86cfa3; background: rgba(134, 207, 163, 0.12); border-color: rgba(134, 207, 163, 0.32); }
+.${ROOT_CLASS} .kforumTag-team  { color: #b9a0ec; background: rgba(185, 160, 236, 0.12); border-color: rgba(185, 160, 236, 0.32); }
 .${ROOT_CLASS} .kforumTag-other { color: #bdbdbd; background: rgba(255, 255, 255, 0.07); border-color: rgba(255, 255, 255, 0.20); }
 
 .author-groups { line-height: 1.8; }
+
+/* In den Themenlisten stehen die Abzeichen direkt hinter dem Namen.
+   Dort ist der große linke Abstand zu viel, sonst reißt die Zeile. */
+div.small > .kforumTag { margin-left: 5px; margin-right: 1px; }
 
 /* --- Themenersteller ---------------------------------------------- */
 .kforumOp {
@@ -668,16 +676,22 @@ td.newsubjecttable > .kforumActionsTop {
 }
 
 /* Die aktuelle Seite: kein Verweis-Strich, etwas zurückgenommen - auch
-   dann, wenn das Forum sie auf sich selbst verlinkt */
+   dann, wenn das Forum sie auf sich selbst verlinkt. Die Auszeichnung
+   hängt an der eigenen Klasse und nicht am Behälter des Forums, damit
+   sie den nächsten Umbau des Pfades übersteht. */
 td.breadcrumbs .kforumHere,
-td.breadcrumbs .kforumHere a {
+td.breadcrumbs .kforumHere a,
+.kforumCrumbs .kforumHere,
+.kforumCrumbs .kforumHere a,
+.kforumCrumbs a.kforumHere {
     text-decoration: none !important;
     opacity: 0.72;
     cursor: default;
 }
 
 /* Die Trenner zwischen den Stationen etwas zurücknehmen */
-.kforumCrumbs > i { opacity: 0.45; }
+.kforumCrumbs > i,
+.kforumCrumbs > span > i { opacity: 0.45; }
 
 /* --- Spoiler wieder als Kasten, wie das Zitat ---------------------- */
 /* Bewusst ohne "overflow: hidden": das würde zwar die Ecken sauber
@@ -1104,16 +1118,26 @@ a.kforumBusy { opacity: 0.6; }
      * ----------------------------------------------------------------*/
     function groupInfo(img) {
         var file = (img.getAttribute('src') || '').split('/').pop().toLowerCase();
-        var name = file.replace(/_15px(_\d+)?/, '').replace(/\.(png|gif|jpe?g)$/, '');
         var title = (img.getAttribute('title') || '').trim();
 
-        if (name === 'admin' || /administrator/i.test(title))
-            return { label: 'Forenadmin', kind: 'admin' };
+        // Der Dateiname wird nur grob eingekocht. Das Forum hat seine
+        // Abzeichen schon mehrfach umbenannt - erst admin.png, dann
+        // admin_15px.png, jetzt forumsadmin2x.png. Deshalb wird nicht auf
+        // einen genauen Namen geprüft, sondern auf den Wortstamm, und
+        // Größenangaben wie _15px, 2x oder 2-2x fallen vorher weg.
+        var name = file
+            .replace(/\.(png|gif|jpe?g|svg|webp)$/, '')
+            .replace(/_\d+px.*$/, '')
+            .replace(/[-_]?\d*x$/, '')
+            .replace(/[-_]?\d+$/, '');
 
-        if (name === 'knuddelsteam' || /knuddelsteam|globale\s+moderator/i.test(title))
+        if (/forumsadmin|^admin/.test(name) || /forumsadmin|administrator/i.test(title))
+            return { label: 'Forumsadmin', kind: 'admin' };
+
+        if (/knuddelsteam/.test(name) || /knuddelsteam|globale\s+moderator/i.test(title))
             return { label: 'Knuddels-Team', kind: 'team' };
 
-        if (name === 'moderator' || /moderator/i.test(title))
+        if (/moderator/.test(name) || /moderator/i.test(title))
             return { label: 'Moderator', kind: 'mod' };
 
         return title ? { label: title, kind: 'other' } : null;
@@ -2000,6 +2024,21 @@ a.kforumBusy { opacity: 0.6; }
 
             child.classList.add('kforumBtn');
             child.style.order = kind ? (BUTTON_ORDER.indexOf(kind) + 1) : 0;
+
+            // Seit dem Update liefert das Forum beide Paare aus - die
+            // Volltext-Knöpfe und die Sofort-Knöpfe - und blendet je
+            // nach eigener Einstellung ein Paar mit einem eigenen
+            // Stylesheet aus. Wo ein Knopf wirklich erkannt wurde, wird
+            // dieses Ausblenden hier aufgehoben, damit die gewünschte
+            // Reihenfolge vollständig dasteht.
+            //
+            // Das geschieht absichtlich am Element selbst und nicht über
+            // eine eigene Regel: so ist es unabhängig davon, wie das
+            // Forum seine Regel künftig schreibt, und es betrifft nur
+            // Knöpfe, die es auch gibt. Verschwindet ein Paar wieder aus
+            // dem Quelltext, bleibt die Leiste von allein kürzer.
+            if (kind && getComputedStyle(child).display === 'none')
+                child.style.setProperty('display', 'inline-block', 'important');
         });
     }
 
@@ -2376,16 +2415,45 @@ a.kforumBusy { opacity: 0.6; }
      *  aus; daran lässt sie sich sicher festmachen.
      * ----------------------------------------------------------------*/
     function styleCrumbs() {
-        document.querySelectorAll('td.breadcrumbs').forEach(function (cell) {
-            if (cell.getAttribute('data-kforum-crumbs'))
+        // Seit dem jüngsten Update steht der Pfad in einem eigenen Behälter
+        // und die aktuelle Seite als Überschrift darin - das ist die klarste
+        // Form bisher und wird zuerst versucht. Die Fassungen davor bleiben
+        // als Rückfalllinie stehen, damit das Skript auch dann noch etwas
+        // auszeichnet, wenn das Forum wieder umbaut.
+        document.querySelectorAll('.kd-breadcrumb-trail').forEach(function (trail) {
+            if (trail.getAttribute('data-kforum-crumbs'))
                 return;
 
-            // Das Forum schreibt die aktuelle Seite als Überschrift in die
-            // Überschrift des Pfades. Der Browser verschachtelt zwei <h1>
-            // aber nicht, sondern macht Geschwister daraus: die erste trägt
-            // den Pfad, die letzte die aktuelle Seite. Auf der Themenliste
-            // verweist die aktuelle Seite auf sich selbst, deshalb taugt
-            // "ohne Verweis" nicht als Merkmal - die Position schon.
+            trail.setAttribute('data-kforum-crumbs', '1');
+            trail.classList.add('kforumCrumbs');
+
+            var head = trail.querySelector('h1, h2');
+
+            // Die Überschrift ist die aktuelle Seite - auf der Themenliste
+            // verweist sie auf sich selbst, deshalb taugt "ohne Verweis"
+            // nicht als Merkmal.
+            if (head) {
+                head.classList.add('kforumHere');
+                return;
+            }
+
+            // Ohne Überschrift ist die letzte Station die aktuelle Seite
+            var links = trail.querySelectorAll('a');
+
+            if (links.length)
+                links[links.length - 1].classList.add('kforumHere');
+        });
+
+        document.querySelectorAll('td.breadcrumbs').forEach(function (cell) {
+            if (cell.getAttribute('data-kforum-crumbs')
+                || cell.querySelector('.kd-breadcrumb-trail'))
+                return;
+
+            // Ältere Fassung: Das Forum schrieb die aktuelle Seite als
+            // Überschrift in die Überschrift des Pfades. Der Browser
+            // verschachtelt zwei <h1> aber nicht, sondern macht Geschwister
+            // daraus: die erste trägt den Pfad, die letzte die aktuelle
+            // Seite.
             var heads = cell.querySelectorAll('h1');
 
             if (!heads.length)
