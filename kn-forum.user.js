@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         kn-forum
 // @namespace    https://forum.knuddels.de/
-// @version      3.13
+// @version      3.14
 // @description  Nutzt die hellen und dunklen Stile des Knuddels-Forums und ergaenzt sie: Umschalter oben rechts, Markierung ungelesener Themen und Beitraege, Rollen-Chips, Like ohne Zwischenseite, die gewohnten Antwort-Knoepfe und ein Einstellungsmenue.
 // @author       Kev
 // @match        https://forum.knuddels.de/*
@@ -2371,6 +2371,17 @@ a.kforumBusy { opacity: 0.6; }
 
             // Beiträge, eigene Bedienelemente und Klappmenüs auslassen
             if (node.closest('.post_inner, #kforumPanel, #kforumToggle, .popup_menu'))
+                return;
+
+            // Die eigenen neuen Bausteine des Forums auslassen. Sie tragen
+            // alle den Namensvorsatz kd- beziehungsweise kd_ - die Glocke
+            // mit ihrer Zahl, die Pfadleiste, der Farbschalter. Dort ist
+            // eine helle Fläche gewollt und gepflegt, kein im Dunkelmodus
+            // vergessener Hintergrund. Diese Rettung gilt der alten
+            // Forensoftware, nicht dem, was Knuddels neu dazubaut: sonst
+            // würde das Skript ausgerechnet die Stellen ausbleichen, die
+            // das Forum gerade selbst in Ordnung bringt.
+            if (node.closest('[class^="kd-"], [class*=" kd-"], [id^="kd_"]'))
                 return;
 
             // Eingabefelder, Auswahllisten und Knöpfe auslassen: deren helle
